@@ -156,6 +156,8 @@ export function CostAlertSettingsDialog({ onClose }: { onClose: () => void }) {
                           <option value="all">{t("alerts.sourceAll")}</option>
                           <option value="codex">{t("alerts.sourceCodex")}</option>
                           <option value="claude">{t("alerts.sourceClaude")}</option>
+                          <option value="agy">{t("alerts.sourceAgy")}</option>
+                          <option value="codebuddy">{t("alerts.sourceCodebuddy")}</option>
                         </select>
                       </label>
                       <label className="tw-flex tw-flex-col tw-gap-1 tw-text-[10px] tw-text-[var(--vscode-descriptionForeground)]">

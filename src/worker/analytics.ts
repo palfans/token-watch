@@ -90,7 +90,21 @@ export class AnalyticsService {
       ? queries.hourlySeries(this.db, hourlyQuery, this.pricing)
       : [];
 
-    return { view: "dashboard", series, variants, sessions, contextSessions, tools, toolCallsByDay, hourlySeries };
+    // Quota readings are per source and per model, not per day: the freshest
+    // one describes the current window however far back the query looks.
+    const quotaSnapshots = queries.quotaSnapshots(this.db);
+
+    return {
+      view: "dashboard",
+      series,
+      variants,
+      sessions,
+      contextSessions,
+      tools,
+      toolCallsByDay,
+      hourlySeries,
+      quotaSnapshots,
+    };
   }
 
   /**

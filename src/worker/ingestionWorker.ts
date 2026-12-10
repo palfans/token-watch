@@ -103,7 +103,9 @@ const PRICING_FINGERPRINT_META_KEY = "pricing_fingerprint_v2";
 const AGGREGATE_ALGORITHM_META_KEY = "aggregate_algorithm_version";
 const AGGREGATE_FALLBACK_COUNT_META_KEY = "aggregate_fallback_count";
 // 3: long-context rates apply per turn, no longer to a whole session.
-const AGGREGATE_ALGORITHM_VERSION = "3";
+// 4: a gateway-prefixed model id (bss/gpt-6-luna) prices at its base model
+//    instead of the fallback rate, so stored costs have to be rewritten once.
+const AGGREGATE_ALGORITHM_VERSION = "4";
 const TIMEZONE_IDENTITY_META_KEY = "local_timezone_identity_v1";
 
 function post(event: WorkerEvent): void {
@@ -542,6 +544,12 @@ function activeSourceRoots(): Parameters<typeof scan>[0] {
     claude: config?.sources.claude.enabled
       ? { enabled: true, path: config.sources.claude.path ?? "" }
       : undefined,
+    agy: config?.sources.agy.enabled
+      ? { enabled: true, path: config.sources.agy.path ?? "" }
+      : undefined,
+    codebuddy: config?.sources.codebuddy.enabled
+      ? { enabled: true, path: config.sources.codebuddy.path ?? "" }
+      : undefined,
   };
 }
 
@@ -556,8 +564,12 @@ function applyConfig(next: IngestConfig): void {
   const sourcesChanged =
     previous?.sources.codex.enabled !== next.sources.codex.enabled ||
     previous?.sources.claude.enabled !== next.sources.claude.enabled ||
+    previous?.sources.agy.enabled !== next.sources.agy.enabled ||
+    previous?.sources.codebuddy.enabled !== next.sources.codebuddy.enabled ||
     (previous?.sources.codex.path ?? "") !== (next.sources.codex.path ?? "") ||
-    (previous?.sources.claude.path ?? "") !== (next.sources.claude.path ?? "");
+    (previous?.sources.claude.path ?? "") !== (next.sources.claude.path ?? "") ||
+    (previous?.sources.agy.path ?? "") !== (next.sources.agy.path ?? "") ||
+    (previous?.sources.codebuddy.path ?? "") !== (next.sources.codebuddy.path ?? "");
   if (sourcesChanged) {
     // A new root has never been discovered; force a full pass rather than
     // waiting for the throttled discovery interval to come round.

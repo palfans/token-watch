@@ -8,7 +8,7 @@ import type {
   ReconciliationMismatchDiagnostic,
 } from "../shared/protocol.js";
 import type { FileContribution } from "../shared/storeTypes.js";
-import type { CumulativeTotals } from "../shared/types.js";
+import type { CumulativeTotals, Source } from "../shared/types.js";
 import { localDayFromMs } from "../shared/time.js";
 import { LONG_CONTEXT_THRESHOLD_TOKENS, PricingEngine } from "./pricing.js";
 import { codexOpeningTokens } from "./parsers/codex.js";
@@ -301,8 +301,9 @@ function metaNumber(db: Database, key: string): number {
   return Number(metaString(db, key) ?? 0);
 }
 
-function sourceOf(value: SqlValue): "codex" | "claude" {
-  return value === "claude" ? "claude" : "codex";
+function sourceOf(value: SqlValue): Source {
+  if (value === "claude" || value === "agy" || value === "codebuddy") { return value; }
+  return "codex";
 }
 
 function num(v: SqlValue): number {

@@ -9,7 +9,7 @@
  */
 
 import type { Database } from "sql.js";
-import type { PricingTable } from "../../shared/types.js";
+import type { PricingTable, QuotaSnapshotRow } from "../../shared/types.js";
 import type {
   DailyAggregate,
   VariantMetrics,
@@ -1067,4 +1067,63 @@ export function rebuildAggregates(db: Database, pricing: PricingEngine): void {
  */
 export function recomputeCosts(db: Database, table: PricingTable): void {
   rebuildAggregates(db, new PricingEngine(table));
+}
+
+/** Where the newest quota reading per source+model is kept. */
+export const QUOTA_SNAPSHOTS_META_KEY = "quota_snapshots_v1";
+
+/** A reading older than this no longer describes the current window. */
+const QUOTA_SNAPSHOT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Quota readings worth showing, most-spent first.
+ *
+ * A source only writes a reading when it makes a call, so a model that has not
+ * been used for a while keeps its last one; showing that as current would be a
+ * lie, hence the age cutoff.
+ */
+export function quotaSnapshots(db: Database, now = Date.now()): QuotaSnapshotRow[] {
+  return readQuotaSnapshots(db)
+    .filter((row) => now - row.observedAtUtc <= QUOTA_SNAPSHOT_MAX_AGE_MS)
+    // A reset that has already happened ended the window the reading described;
+    // how much of the new window is spent is simply unknown until the next call.
+    .filter((row) => row.resetAtUtc === undefined || row.resetAtUtc > now)
+    .sort((a, b) => b.usedPercent - a.usedPercent || a.model.localeCompare(b.model));
+}
+
+/** Every stored reading, however old. Used when merging a new one in. */
+export function readQuotaSnapshots(db: Database): QuotaSnapshotRow[] {
+  const result = db.exec("SELECT value FROM meta WHERE key = ?", [QUOTA_SNAPSHOTS_META_KEY]);
+  const raw = result[0]?.values[0]?.[0];
+  if (typeof raw !== "string") { return []; }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) { return []; }
+
+  const rows: QuotaSnapshotRow[] = [];
+  for (const value of Object.values(parsed as Record<string, unknown>)) {
+    if (!value || typeof value !== "object") { continue; }
+    const row = value as Partial<QuotaSnapshotRow>;
+    if (
+      typeof row.source !== "string"
+      || typeof row.model !== "string"
+      || typeof row.usedPercent !== "number"
+      || typeof row.observedAtUtc !== "number"
+    ) {
+      continue;
+    }
+    rows.push({
+      source: row.source as QuotaSnapshotRow["source"],
+      model: row.model,
+      usedPercent: row.usedPercent,
+      ...(typeof row.resetAtUtc === "number" ? { resetAtUtc: row.resetAtUtc } : {}),
+      observedAtUtc: row.observedAtUtc,
+    });
+  }
+  return rows;
 }

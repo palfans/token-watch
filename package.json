@@ -1,7 +1,7 @@
 {
   "name": "token-watch",
   "displayName": "Token Watch",
-  "description": "Track AI coding token usage and cost across Codex and Claude sessions, in a sidebar dashboard and the status bar.",
+  "description": "Track AI coding token usage and cost across Codex, Claude Code, Antigravity, and CodeBuddy sessions, in a sidebar dashboard and the status bar.",
   "version": "0.2.15",
   "publisher": "alvin0-dinhai",
   "license": "MIT",
@@ -54,6 +54,11 @@
         "category": "Token Watch"
       },
       {
+        "command": "token-watch.refreshPricing",
+        "title": "Refresh Gemini Pricing",
+        "category": "Token Watch"
+      },
+      {
         "command": "token-watch.installCodexGuard",
         "title": "Install Codex Guard",
         "category": "Token Watch"
@@ -97,6 +102,12 @@
           "description": "Toggle Claude ingestion.",
           "scope": "application"
         },
+        "tokenWatch.sources.agy.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Toggle Antigravity ingestion.",
+          "scope": "application"
+        },
         "tokenWatch.sources.codex.path": {
           "type": "string",
           "default": "",
@@ -109,10 +120,41 @@
           "description": "Custom Claude projects path. Empty means default (~/.claude/projects).",
           "scope": "application"
         },
+        "tokenWatch.sources.agy.path": {
+          "type": "string",
+          "default": "",
+          "description": "Custom Antigravity brain path. Empty means default (~/.gemini/antigravity-cli/brain).",
+          "scope": "application"
+        },
+        "tokenWatch.sources.codebuddy.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Toggle CodeBuddy ingestion.",
+          "scope": "application"
+        },
+        "tokenWatch.sources.codebuddy.path": {
+          "type": "string",
+          "default": "",
+          "description": "Custom CodeBuddy projects path. Empty means default (~/.codebuddy/projects).",
+          "scope": "application"
+        },
         "tokenWatch.pricing.overrides": {
           "type": "object",
           "default": {},
           "description": "Map of unique custom modelId → { inputPer1K, cachedInputPer1K, cacheCreationPer1K, outputPer1K }. Custom pricing overrides matching bundled models.",
+          "scope": "application"
+        },
+        "tokenWatch.pricing.autoUpdate.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Refresh Gemini model rates from LiteLLM's published cost map once per interval, so models shipped after this extension was built are still priced. Fetched rates never override rates you set yourself.",
+          "scope": "application"
+        },
+        "tokenWatch.pricing.autoUpdate.intervalHours": {
+          "type": "number",
+          "default": 24,
+          "minimum": 1,
+          "description": "Hours between automatic Gemini price refreshes.",
           "scope": "application"
         },
         "tokenWatch.currency.secondary": {

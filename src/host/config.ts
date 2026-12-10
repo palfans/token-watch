@@ -11,9 +11,15 @@ export interface TokenWatchConfig {
   sources: {
     codex: SourceConfig;
     claude: SourceConfig;
+    agy: SourceConfig;
+    codebuddy: SourceConfig;
   };
   pricing: {
     overrides: PricingTable;
+    autoUpdate: {
+      enabled: boolean;
+      intervalHours: number;
+    };
   };
   currency: DisplayCurrencyConfig;
   ingestion: {
@@ -56,11 +62,23 @@ export function getConfig(): TokenWatchConfig {
         enabled: cfg.get<boolean>("sources.claude.enabled", true),
         path: cfg.get<string>("sources.claude.path", ""),
       },
+      agy: {
+        enabled: cfg.get<boolean>("sources.agy.enabled", true),
+        path: cfg.get<string>("sources.agy.path", ""),
+      },
+      codebuddy: {
+        enabled: cfg.get<boolean>("sources.codebuddy.enabled", true),
+        path: cfg.get<string>("sources.codebuddy.path", ""),
+      },
     },
     pricing: {
       // Settings JSON is hand-edited and unchecked by VS Code beyond "object";
       // a negative or non-numeric rate would otherwise reach the cost maths.
       overrides: validatePricingOverrides(cfg.get<unknown>("pricing.overrides", {}), "settings"),
+      autoUpdate: {
+        enabled: cfg.get<boolean>("pricing.autoUpdate.enabled", true),
+        intervalHours: Math.max(cfg.get<number>("pricing.autoUpdate.intervalHours", 24), 1),
+      },
     },
     currency: {
       secondary: cfg.get<string>("currency.secondary", "") || "",
@@ -100,6 +118,14 @@ export function toIngestConfig(cfg: TokenWatchConfig): IngestConfig {
         enabled: cfg.sources.claude.enabled,
         path: cfg.sources.claude.path || path.join(home, ".claude", "projects"),
       },
+      agy: {
+        enabled: cfg.sources.agy.enabled,
+        path: cfg.sources.agy.path || path.join(home, ".gemini", "antigravity-cli", "brain"),
+      },
+      codebuddy: {
+        enabled: cfg.sources.codebuddy.enabled,
+        path: cfg.sources.codebuddy.path || path.join(home, ".codebuddy", "projects"),
+      },
     },
     pricingOverrides: cfg.pricing.overrides,
     currency: cfg.currency,
@@ -118,6 +144,14 @@ export function toIngestConfig(cfg: TokenWatchConfig): IngestConfig {
 
 /** Name of the optional JSONC pricing file. */
 export const PRICING_FILE_NAME = "pricing.config.jsonc";
+
+/**
+ * Name of the file written by the automatic Gemini price refresh.
+ *
+ * Kept apart from `pricing.config.jsonc` so the refresh can never overwrite a
+ * rate the user typed by hand.
+ */
+export const PRICING_REMOTE_FILE_NAME = "pricing.remote.json";
 
 /**
  * Load pricing overrides from `pricing.config.jsonc` in GLOBAL storage.
@@ -158,12 +192,27 @@ export function validatePricingOverrides(raw: unknown, source: string): PricingT
   return table;
 }
 
-/** Merge user settings with the global pricing file. File entries win. */
+/** Rates written by the automatic refresh, from global storage. */
+export function loadRemotePricing(globalStoragePath?: string): PricingTable {
+  if (!globalStoragePath) { return {}; }
+  return readPricingFile(path.join(globalStoragePath, PRICING_REMOTE_FILE_NAME)) ?? {};
+}
+
+/**
+ * Merge the three pricing sources for the worker.
+ *
+ * Precedence, lowest first: automatic refresh, settings, `pricing.config.jsonc`.
+ * A rate the user entered by any means always beats a fetched one.
+ */
 export function effectivePricingOverrides(
   settings: PricingTable,
   globalStoragePath?: string,
 ): PricingTable {
-  return { ...settings, ...loadPricingFromFile(globalStoragePath) };
+  return {
+    ...loadRemotePricing(globalStoragePath),
+    ...settings,
+    ...loadPricingFromFile(globalStoragePath),
+  };
 }
 
 function readWorkspacePricingFile(): { table: PricingTable; filePath: string } | undefined {

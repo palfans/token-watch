@@ -8,7 +8,7 @@
  * This module MUST NOT import `vscode`.
  */
 
-import type { RawCodexTurn, RawClaudeTurn, RawTurn, UsageRecord } from "../shared/types";
+import type { RawAgyTurn, RawCodebuddyTurn, RawCodexTurn, RawClaudeTurn, RawTurn, UsageRecord } from "../shared/types";
 import { makeVariantId } from "../shared/variant";
 
 export function normalizeCodexTurn(raw: RawCodexTurn): UsageRecord {
@@ -66,8 +66,58 @@ export function normalizeClaudeTurn(raw: RawClaudeTurn): UsageRecord {
   };
 }
 
+export function normalizeAgyTurn(raw: RawAgyTurn): UsageRecord {
+  // Antigravity fields are already disjoint: cache reads are reported apart
+  // from the prompt tokens, the same way Claude reports them.
+  return {
+    source: "agy",
+    sessionId: raw.sessionId,
+    dedupKey: raw.dedupKey,
+    timestamp: raw.timestamp,
+    model: raw.model,
+    effort: raw.effort,
+    variantId: makeVariantId(raw.model, raw.effort),
+    workspace: raw.workspace,
+    inputTokens: raw.rawInputTokens,
+    outputTokens: raw.rawOutputTokens,
+    cacheReadTokens: raw.rawCacheReadTokens,
+    cacheCreationTokens: 0,
+    reasoningTokens: 0,
+    meta: raw.meta,
+  };
+}
+
+export function normalizeCodebuddyTurn(raw: RawCodebuddyTurn): UsageRecord {
+  // CodeBuddy reports OpenAI-shaped usage, so the Codex decomposition applies:
+  // the cached share is inside prompt_tokens and reasoning inside completion.
+  const cacheReadTokens = Math.min(raw.rawCachedInputTokens, raw.rawInputTokens);
+  const inputTokens = raw.rawInputTokens - cacheReadTokens;
+  const reasoningTokens = Math.min(raw.rawReasoningOutputTokens, raw.rawOutputTokens);
+  const outputTokens = raw.rawOutputTokens - reasoningTokens;
+
+  return {
+    source: "codebuddy",
+    sessionId: raw.sessionId,
+    dedupKey: raw.dedupKey,
+    timestamp: raw.timestamp,
+    model: raw.model,
+    effort: raw.effort,
+    variantId: makeVariantId(raw.model, raw.effort),
+    workspace: raw.workspace,
+    inputTokens,
+    outputTokens,
+    cacheReadTokens,
+    cacheCreationTokens: 0,
+    reasoningTokens,
+    meta: raw.meta,
+  };
+}
+
 export function normalize(raw: RawTurn): UsageRecord {
-  return raw.source === "codex"
-    ? normalizeCodexTurn(raw)
-    : normalizeClaudeTurn(raw);
+  switch (raw.source) {
+    case "codex": return normalizeCodexTurn(raw);
+    case "claude": return normalizeClaudeTurn(raw);
+    case "agy": return normalizeAgyTurn(raw);
+    case "codebuddy": return normalizeCodebuddyTurn(raw);
+  }
 }

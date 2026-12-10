@@ -18,7 +18,7 @@ import type { Period } from "./lib/periodData";
 import { isAppLanguage } from "../shared/i18n";
 
 const PERIODS: readonly Period[] = ["today", "day", "week", "month", "year"];
-const SOURCES = ["codex", "claude"] as const;
+const SOURCES = ["codex", "claude", "agy", "codebuddy"] as const;
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -87,6 +87,11 @@ function isValidAnalyticsResult(value: unknown): boolean {
 
 /** The arrays each view promises, keyed by `AnalyticsResult["view"]`. */
 const RESULT_ARRAYS: Record<string, readonly string[]> = {
+  // Fields added later are NOT listed here: the WebView script is fetched from
+  // disk each time the panel opens, while the extension host keeps running the
+  // code it loaded at startup. Requiring a new array made a freshly installed
+  // panel reject every dashboard result from the host that had not been
+  // reloaded yet, and spin on "Loading usage data" forever.
   dashboard: ["series", "variants", "sessions", "contextSessions", "tools", "toolCallsByDay", "hourlySeries"],
   hourly: ["hourlySeries"],
   series: ["series"],

@@ -16,11 +16,13 @@ import { totalTokens } from "../shared/types";
 import { computeHeadHash, computeTailAnchorHash } from "./cursor";
 import { CodexParser } from "./parsers/codex";
 import { ClaudeParser } from "./parsers/claude";
+import { AgyParser } from "./parsers/agy";
+import { CodebuddyParser } from "./parsers/codebuddy";
 import { normalize } from "./normalizer";
 import { PricingEngine } from "./pricing";
 import { localDay, localDayFromMs } from "../shared/time";
 import { storageKey } from "./store/dedupKey.js";
-import type { ParseOutput, ResumeState } from "./parsers/types";
+import type { ParseOutput, ResumeState, SourceParser } from "./parsers/types";
 import { parseRevisionForSource } from "./parsers/revision";
 import type { FileQuarantine } from "./quarantine";
 import { rebuildAggregates } from "./store/queries";
@@ -154,6 +156,16 @@ export function decideAction(
  */
 export const CHECKPOINT_TURNS = 5_000;
 
+/** The streaming parser for a source. */
+function createParser(source: Source): SourceParser {
+  switch (source) {
+    case "codex": return new CodexParser();
+    case "claude": return new ClaudeParser();
+    case "agy": return new AgyParser();
+    case "codebuddy": return new CodebuddyParser();
+  }
+}
+
 /**
  * Process a single candidate file: decide action, perform I/O (hash checks,
  * parsing), normalize, price, build batches, apply each to the store, and
@@ -209,7 +221,7 @@ export async function ingestFile(
     }
   }
 
-  const parser = candidate.source === "codex" ? new CodexParser() : new ClaudeParser();
+  const parser = createParser(candidate.source);
   const parseForDecision = async (
     parseDecision: IngestDecision,
     onBatch: (batch: ParseOutput) => void,
@@ -392,7 +404,7 @@ async function runIngestPass(
 
     pendingKeys = store.commitFileResult(
       candidate.fileId,
-      { records, toolEvents, contribution },
+      { records, toolEvents, contribution, quotaSnapshots: batch.quotaSnapshots },
       commitDecision,
       pricing,
       nextCursor,

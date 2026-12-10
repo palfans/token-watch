@@ -77,7 +77,8 @@ export function isCostAlertPeriod(value: unknown): value is CostAlertPeriod {
 }
 
 export function isCostAlertSource(value: unknown): value is CostAlertSource {
-  return value === "all" || value === "codex" || value === "claude";
+  return value === "all" || value === "codex" || value === "claude" || value === "agy"
+    || value === "codebuddy";
 }
 
 export function periodStart(period: CostAlertPeriod, now: Date): Date {

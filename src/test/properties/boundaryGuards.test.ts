@@ -14,6 +14,16 @@ suite("Host message validation", () => {
         id: "q-1",
         result: {
           view: "dashboard", series: [], variants: [], sessions: [], contextSessions: [],
+          tools: [], toolCallsByDay: [], hourlySeries: [], quotaSnapshots: [],
+        },
+      },
+      // The host may predate a field the WebView knows about: the panel is
+      // fetched from disk while the host keeps the code it started with.
+      {
+        type: "queryResult",
+        id: "q-3",
+        result: {
+          view: "dashboard", series: [], variants: [], sessions: [], contextSessions: [],
           tools: [], toolCallsByDay: [], hourlySeries: [],
         },
       },
@@ -54,7 +64,7 @@ suite("Host message validation", () => {
         id: "q-1",
         result: {
           view: "dashboard", series: [], variants: [], sessions: [],
-          tools: [], toolCallsByDay: [], hourlySeries: [],
+          tools: [], toolCallsByDay: [], hourlySeries: [], quotaSnapshots: [],
         },
       },
       { type: "queryResult", id: "q-1", result: { view: "dashboard", series: "not an array" } },

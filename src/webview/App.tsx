@@ -10,6 +10,7 @@ import { TopModelsCard } from "./components/TopModelsCard";
 import { RecentPeriodsCard } from "./components/RecentPeriodsCard";
 import { TodayCodexUsageCard } from "./components/TodayCodexUsageCard";
 import { TodayClaudeUsageCard } from "./components/TodayClaudeUsageCard";
+import { CodebuddyQuotaCard } from "./components/CodebuddyQuotaCard";
 import { TodayInsightsCard } from "./components/TodayInsightsCard";
 import { TodayUsageTrend } from "./components/TodayUsageTrend";
 import { DayUsageTrend } from "./components/DayUsageTrend";
@@ -57,7 +58,7 @@ export function App() {
     content = (
       <>
         <SourceTabs selected={activeSource} onChange={(s) => {
-          setFilter({ sources: s === "all" ? undefined : [s as "codex" | "claude"] });
+          setFilter({ sources: s === "all" ? undefined : [s] });
         }} />
         <PeriodTabs selected={granularity}
           onChange={(p) => setFilter({ granularity: p })} />
@@ -66,8 +67,9 @@ export function App() {
           <CurrentPeriodCard />
           <SummaryCard />
           <TopModelsCard />
-          {granularity === "today" && activeSource !== "claude" && <TodayCodexUsageCard />}
-          {granularity === "today" && activeSource !== "codex" && <TodayClaudeUsageCard />}
+          {granularity === "today" && (activeSource === "all" || activeSource === "codex") && <TodayCodexUsageCard />}
+          {granularity === "today" && (activeSource === "all" || activeSource === "claude") && <TodayClaudeUsageCard />}
+          {granularity === "today" && (activeSource === "all" || activeSource === "codebuddy") && <CodebuddyQuotaCard />}
           <ToolCallsCard />
           {granularity === "today" && <TodayUsageTrend />}
           {/* <InsightCards /> */}

@@ -16,6 +16,7 @@ import {
   CumulativeTotals,
   UsageRecord,
   ToolEvent,
+  QuotaSnapshotRow,
 } from "./types";
 
 /** One daily rollup row per (day, source, variant, workspace) (Req 4.20, 5.1). */
@@ -144,4 +145,6 @@ export interface StoreBatch {
   records: UsageRecord[];
   toolEvents: ToolEvent[];
   contribution: FileContribution;
+  /** Quota readings the parse produced; stored as "latest per model". */
+  quotaSnapshots?: QuotaSnapshotRow[];
 }

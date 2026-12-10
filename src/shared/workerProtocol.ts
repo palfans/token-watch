@@ -36,6 +36,8 @@ export interface IngestConfig {
   sources: {
     codex: SourceConfig;
     claude: SourceConfig;
+    agy: SourceConfig;
+    codebuddy: SourceConfig;
   };
   /** User pricing additions and overrides; user entries win for matching model ids. */
   pricingOverrides: PricingTable;

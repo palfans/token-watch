@@ -1,9 +1,17 @@
+import type { Source } from "../../shared/types";
 import { useTranslation } from "../i18n";
 import { useRovingKeys } from "../hooks/useRovingKeys";
 
-type SourceOption = "all" | "codex" | "claude";
+export type SourceOption = "all" | Source;
 
-const SOURCE_ORDER: SourceOption[] = ["all", "codex", "claude"];
+const SOURCE_ORDER: SourceOption[] = ["all", "codex", "claude", "agy", "codebuddy"];
+
+const SOURCE_LABELS: Record<Source, string> = {
+  codex: "Codex",
+  claude: "Claude",
+  agy: "Antigravity",
+  codebuddy: "CodeBuddy",
+};
 
 export function SourceTabs({ selected, onChange }: { selected: SourceOption; onChange: (s: SourceOption) => void }) {
   const { t } = useTranslation();
@@ -29,7 +37,7 @@ export function SourceTabs({ selected, onChange }: { selected: SourceOption; onC
                 ? "tw-bg-[var(--vscode-button-background)] tw-text-[var(--vscode-button-foreground)]"
                 : "tw-text-[var(--vscode-descriptionForeground)] hover:tw-text-[var(--vscode-foreground)]"
             }`}>
-            {s === "all" ? t("common.all") : s === "codex" ? "Codex" : "Claude"}
+            {s === "all" ? t("common.all") : SOURCE_LABELS[s]}
           </button>
         ))}
       </div>

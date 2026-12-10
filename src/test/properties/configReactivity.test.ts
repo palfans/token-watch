@@ -13,8 +13,10 @@ function config(overrides: Partial<TokenWatchConfig> = {}): TokenWatchConfig {
     sources: {
       codex: { enabled: true, path: "" },
       claude: { enabled: true, path: "" },
+      agy: { enabled: true, path: "" },
+      codebuddy: { enabled: true, path: "" },
     },
-    pricing: { overrides: {} },
+    pricing: { overrides: {}, autoUpdate: { enabled: true, intervalHours: 24 } },
     currency: {},
     ingestion: { watchDebounceMs: 500, maxLineBytes: 1_048_576, backfillMonths: 0 },
     retention: { rawRecordDays: 0 },
@@ -25,24 +27,40 @@ function config(overrides: Partial<TokenWatchConfig> = {}): TokenWatchConfig {
 }
 
 suite("Watcher reacts to settings without a reload", () => {
-  test("defaults resolve to the two known log roots", () => {
+  test("defaults resolve to the four known log roots", () => {
     const roots = watchRootsFor(config());
     assert.deepStrictEqual(roots, [
       path.join(os.homedir(), ".codex", "sessions"),
       path.join(os.homedir(), ".claude", "projects"),
+      path.join(os.homedir(), ".gemini", "antigravity-cli", "brain"),
+      path.join(os.homedir(), ".codebuddy", "projects"),
     ]);
   });
 
   test("a disabled source drops its root", () => {
     const roots = watchRootsFor(config({
-      sources: { codex: { enabled: false, path: "" }, claude: { enabled: true, path: "" } },
+      sources: {
+        codex: { enabled: false, path: "" },
+        claude: { enabled: true, path: "" },
+        agy: { enabled: true, path: "" },
+        codebuddy: { enabled: true, path: "" },
+      },
     }));
-    assert.deepStrictEqual(roots, [path.join(os.homedir(), ".claude", "projects")]);
+    assert.deepStrictEqual(roots, [
+      path.join(os.homedir(), ".claude", "projects"),
+      path.join(os.homedir(), ".gemini", "antigravity-cli", "brain"),
+      path.join(os.homedir(), ".codebuddy", "projects"),
+    ]);
   });
 
   test("a custom path replaces the default", () => {
     const roots = watchRootsFor(config({
-      sources: { codex: { enabled: true, path: "/custom/codex" }, claude: { enabled: false, path: "" } },
+      sources: {
+        codex: { enabled: true, path: "/custom/codex" },
+        claude: { enabled: false, path: "" },
+        agy: { enabled: false, path: "" },
+        codebuddy: { enabled: false, path: "" },
+      },
     }));
     assert.deepStrictEqual(roots, ["/custom/codex"]);
   });
@@ -56,7 +74,12 @@ suite("Watcher reacts to settings without a reload", () => {
   test("toggling a source rebuilds the watcher", () => {
     const before = config();
     const after = config({
-      sources: { codex: { enabled: false, path: "" }, claude: { enabled: true, path: "" } },
+      sources: {
+        codex: { enabled: false, path: "" },
+        claude: { enabled: true, path: "" },
+        agy: { enabled: true, path: "" },
+        codebuddy: { enabled: true, path: "" },
+      },
     });
     assert.strictEqual(watchTargetsChanged(before, after), true);
   });
@@ -64,7 +87,12 @@ suite("Watcher reacts to settings without a reload", () => {
   test("changing a source path rebuilds the watcher", () => {
     const before = config();
     const after = config({
-      sources: { codex: { enabled: true, path: "/elsewhere" }, claude: { enabled: true, path: "" } },
+      sources: {
+        codex: { enabled: true, path: "/elsewhere" },
+        claude: { enabled: true, path: "" },
+        agy: { enabled: true, path: "" },
+        codebuddy: { enabled: true, path: "" },
+      },
     });
     assert.strictEqual(watchTargetsChanged(before, after), true);
   });

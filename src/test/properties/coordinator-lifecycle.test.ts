@@ -14,6 +14,8 @@ const CONFIG: IngestConfig = {
   sources: {
     codex: { enabled: true, path: "/codex" },
     claude: { enabled: true, path: "/claude" },
+    agy: { enabled: true, path: "/agy" },
+    codebuddy: { enabled: true, path: "/codebuddy" },
   },
   pricingOverrides: {},
   currency: {},

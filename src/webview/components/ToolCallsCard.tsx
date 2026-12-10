@@ -28,10 +28,9 @@ export function ToolCallsCard() {
 
   const tools = result.tools;
   const summary = summarizeToolUsage(tools);
-  const sourceSummary = [
-    summary.codexCalls > 0 ? `Codex ${summary.codexCalls.toLocaleString(locale)} ${t("common.calls").toLocaleLowerCase(locale)}` : "",
-    summary.claudeCalls > 0 ? `Claude Code ${summary.claudeCalls.toLocaleString(locale)} ${t("common.calls").toLocaleLowerCase(locale)}` : "",
-  ].filter(Boolean).join(" · ");
+  const sourceSummary = summary.sourceCalls
+    .map((entry) => `${toolSourceLabel(entry.source)} ${entry.count.toLocaleString(locale)} ${t("common.calls").toLocaleLowerCase(locale)}`)
+    .join(" · ");
   const visibleTools = tools.slice(0, EXPANDED_TOOL_LIMIT);
   const filteredTools = filterToolUsage(tools, sourceFilter);
 
@@ -132,6 +131,8 @@ export function ToolCallsCard() {
               <SourceFilter label={t("common.all")} value="all" current={sourceFilter} onChange={setSourceFilter} />
               <SourceFilter label="Codex" value="codex" current={sourceFilter} onChange={setSourceFilter} />
               <SourceFilter label="Claude Code" value="claude" current={sourceFilter} onChange={setSourceFilter} />
+              <SourceFilter label="Antigravity" value="agy" current={sourceFilter} onChange={setSourceFilter} />
+              <SourceFilter label="CodeBuddy" value="codebuddy" current={sourceFilter} onChange={setSourceFilter} />
             </div>
 
             <div className="tw-overflow-auto">

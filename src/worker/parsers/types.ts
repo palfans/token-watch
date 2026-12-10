@@ -9,7 +9,7 @@
  * This module MUST NOT import `vscode`.
  */
 
-import type { RawTurn, ToolEvent, CumulativeTotals, Effort } from "../../shared/types.js";
+import type { RawTurn, ToolEvent, CumulativeTotals, Effort, QuotaSnapshotRow } from "../../shared/types.js";
 
 /** Input to a streaming parser invocation. */
 export interface ParseInput {
@@ -39,6 +39,8 @@ export interface ParseInput {
 export interface ParseOutput {
   rawTurns: RawTurn[];       // RAW per-turn output; normalizer decomposes → UsageRecord
   toolEvents: ToolEvent[];
+  /** Quota readings the log carried alongside usage; the newest wins. */
+  quotaSnapshots?: QuotaSnapshotRow[];
   endOffset: number;         // new lastByteOffset
   endState: ResumeState;     // new running totals + recent requestIds
   malformedCount: number;    // unparseable JSON lines skipped (Req 1.8, 15.3a)

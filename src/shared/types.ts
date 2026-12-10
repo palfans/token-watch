@@ -5,7 +5,7 @@
  * and domain types stay in lockstep. This module MUST NOT import `vscode`.
  */
 
-export type Source = "codex" | "claude";
+export type Source = "codex" | "claude" | "agy" | "codebuddy";
 
 export type Effort =
   | "minimal" | "low" | "medium" | "high" | "xhigh" | "ultra" | "max" | "n/a";
@@ -52,6 +52,8 @@ export interface UsageRecord {
    *            token_count line is a distinct turn; offset is stable only within
    *            one physical file, so the file scope prevents cross-rollout
    *            collisions for shared parent session ids)
+   *   Agy:     `${source}:${sessionId}:${fileScope}:${stepIndex}` (one
+   *            transcript line per model call; step_index is unique per session)
    * The store upserts (REPLACES) by this key, so a later streamed update for the
    * same request overwrites the earlier provisional row instead of adding to it.
    */
@@ -155,7 +157,45 @@ export interface RawClaudeTurn extends RawTurnCommon {
   rawCacheCreationTokens: number;    // cache_creation_input_tokens
   rawCacheCreation1hTokens?: number; // cache_creation.ephemeral_1h_input_tokens (subset of creation)
 }
-export type RawTurn = RawCodexTurn | RawClaudeTurn;
+/**
+ * CodeBuddy raw token fields (OVERLAPPING: cached ⊆ prompt, reasoning ⊆ completion).
+ *
+ * `rawUsage` is OpenAI-shaped, so the same decomposition as Codex applies.
+ */
+export interface RawCodebuddyTurn extends RawTurnCommon {
+  source: "codebuddy";
+  rawInputTokens: number;           // prompt_tokens
+  rawCachedInputTokens: number;     // prompt_tokens_details.cached_tokens (subset of prompt)
+  rawOutputTokens: number;          // completion_tokens
+  rawReasoningOutputTokens: number; // completion_tokens_details.reasoning_tokens (subset of completion)
+  rawTotalTokens: number;           // total_tokens (== prompt + completion)
+}
+/** Antigravity raw token fields (already DISJOINT buckets: input excludes cache). */
+export interface RawAgyTurn extends RawTurnCommon {
+  source: "agy";
+  rawInputTokens: number;      // input_tokens
+  rawCacheReadTokens: number;  // cache_read_tokens
+  rawOutputTokens: number;     // output_tokens
+}
+export type RawTurn = RawCodexTurn | RawClaudeTurn | RawAgyTurn | RawCodebuddyTurn;
+
+/**
+ * A quota reading a source reported about itself in its own log.
+ *
+ * CodeBuddy writes one with every model call: how much of that model's
+ * allowance is spent, and when it resets. It is a snapshot, not usage — the
+ * last line of a session carries the freshest numbers.
+ */
+export interface QuotaSnapshotRow {
+  source: Source;
+  /** Metered model id as the source names it, which may differ from the called model. */
+  model: string;
+  /** Share of the allowance already spent, 0-100. */
+  usedPercent: number;
+  resetAtUtc?: number;
+  /** When this reading was taken, so a newer one can replace it. */
+  observedAtUtc: number;
+}
 
 /**
  * Per-model pricing rates (USD per 1K tokens, per bucket). All fields optional so

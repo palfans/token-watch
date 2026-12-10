@@ -25,6 +25,11 @@ import type { Source } from "../../shared/types.js";
  */
 export const CODEX_PARSE_REVISION = 3;
 export const CLAUDE_PARSE_REVISION = 2;
+export const AGY_PARSE_REVISION = 1;
+// 2: the parser also reports the quota reading each line carries. Files read
+//    by revision 1 keep their cursors and never hand the new field over, so
+//    they are re-read once rather than leaving the quota card empty forever.
+export const CODEBUDDY_PARSE_REVISION = 2;
 
 /**
  * The revision every parser was on when schema 6 databases were written.
@@ -38,5 +43,10 @@ export const CLAUDE_PARSE_REVISION = 2;
 export const LEGACY_V6_PARSE_REVISION = 1;
 
 export function parseRevisionForSource(source: Source): number {
-  return source === "codex" ? CODEX_PARSE_REVISION : CLAUDE_PARSE_REVISION;
+  switch (source) {
+    case "codex": return CODEX_PARSE_REVISION;
+    case "claude": return CLAUDE_PARSE_REVISION;
+    case "agy": return AGY_PARSE_REVISION;
+    case "codebuddy": return CODEBUDDY_PARSE_REVISION;
+  }
 }

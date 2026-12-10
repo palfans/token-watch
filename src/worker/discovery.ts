@@ -1,5 +1,5 @@
 import { readdirSync, realpathSync, statSync } from "node:fs";
-import { join, basename, isAbsolute, relative, resolve, sep } from "node:path";
+import { join, basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import type { Source } from "../shared/types.js";
 
 export interface CandidateFile {
@@ -13,6 +13,8 @@ export interface CandidateFile {
 export interface SourceRoots {
   codex?: { enabled: boolean; path: string };
   claude?: { enabled: boolean; path: string };
+  agy?: { enabled: boolean; path: string };
+  codebuddy?: { enabled: boolean; path: string };
 }
 
 /**
@@ -28,6 +30,12 @@ export function scan(roots: SourceRoots): CandidateFile[] {
   }
   if (roots.claude?.enabled) {
     walkClaude(roots.claude.path, results);
+  }
+  if (roots.agy?.enabled) {
+    walkAgy(roots.agy.path, results);
+  }
+  if (roots.codebuddy?.enabled) {
+    walkCodebuddy(roots.codebuddy.path, results);
   }
 
   return dedupeCandidates(results).sort((a, b) => b.mtimeMs - a.mtimeMs);
@@ -86,6 +94,29 @@ function candidatesForChangedPath(filePath: string, roots: SourceRoots): Candida
     if (candidate) {
       candidates.push(candidate);
     }
+    return candidates;
+  }
+
+  if (roots.agy?.enabled && isInside(filePath, roots.agy.path)) {
+    if (isDirSafe(filePath)) {
+      walkAgy(filePath, candidates);
+      return candidates;
+    }
+    const candidate = candidateForChangedPath(filePath, roots);
+    if (candidate) {
+      candidates.push(candidate);
+    }
+  }
+
+  if (roots.codebuddy?.enabled && isInside(filePath, roots.codebuddy.path)) {
+    if (isDirSafe(filePath)) {
+      walkCodebuddy(filePath, candidates);
+      return candidates;
+    }
+    const candidate = candidateForChangedPath(filePath, roots);
+    if (candidate) {
+      candidates.push(candidate);
+    }
   }
 
   return candidates;
@@ -115,6 +146,37 @@ function walkClaude(root: string, out: CandidateFile[]): void {
   });
 }
 
+/**
+ * Find the per-session transcripts under Antigravity's `brain` root.
+ *
+ * Only `transcript_full.jsonl` is a complete record: the sibling
+ * `transcript.jsonl` holds the same lines, and `logs/chunks/**` holds the same
+ * lines split into pieces. Ingesting any of them alongside the full transcript
+ * would double-count every turn.
+ */
+function walkAgy(root: string, out: CandidateFile[]): void {
+  walkDir(root, (filePath) => {
+    if (isAgyTranscript(filePath)) {
+      const candidate = statCandidate(filePath, "agy");
+      if (candidate) {
+        out.push(candidate);
+      }
+    }
+  });
+}
+
+/** Find every CodeBuddy session log under the projects root. */
+function walkCodebuddy(root: string, out: CandidateFile[]): void {
+  walkDir(root, (filePath) => {
+    if (isJsonl(filePath)) {
+      const candidate = statCandidate(filePath, "codebuddy");
+      if (candidate) {
+        out.push(candidate);
+      }
+    }
+  });
+}
+
 function candidateForChangedPath(filePath: string, roots: SourceRoots): CandidateFile | null {
   if (roots.codex?.enabled && isInside(filePath, roots.codex.path)) {
     if (isDirSafe(filePath)) {
@@ -130,6 +192,20 @@ function candidateForChangedPath(filePath: string, roots: SourceRoots): Candidat
       return null;
     }
     return statCandidate(filePath, "claude");
+  }
+
+  if (roots.agy?.enabled && isInside(filePath, roots.agy.path) && isAgyTranscript(filePath)) {
+    if (isDirSafe(filePath)) {
+      return null;
+    }
+    return statCandidate(filePath, "agy");
+  }
+
+  if (roots.codebuddy?.enabled && isInside(filePath, roots.codebuddy.path) && isJsonl(filePath)) {
+    if (isDirSafe(filePath)) {
+      return null;
+    }
+    return statCandidate(filePath, "codebuddy");
   }
 
   return null;
@@ -195,6 +271,14 @@ function realPathSafe(p: string): string {
 
 function isJsonl(filePath: string): boolean {
   return basename(filePath).endsWith(".jsonl");
+}
+
+/** A complete Antigravity transcript: `brain/<session>/.system_generated/logs/transcript_full.jsonl`. */
+function isAgyTranscript(filePath: string): boolean {
+  const logsDir = dirname(filePath);
+  return basename(filePath) === "transcript_full.jsonl"
+    && basename(logsDir) === "logs"
+    && basename(dirname(logsDir)) === ".system_generated";
 }
 
 function isInside(filePath: string, root: string): boolean {

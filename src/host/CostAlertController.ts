@@ -293,7 +293,7 @@ function loadAcknowledgements(value: unknown): CostAlertAcknowledgement[] {
 
 function formatAlertMessage(alert: PendingCostAlert, language: AppLanguage): string {
   const periodKey = alert.rule.period === "day" ? "alerts.daily" : alert.rule.period === "week" ? "alerts.weekly" : "alerts.monthly";
-  const sourceKey = alert.rule.source === "codex" ? "alerts.sourceCodex" : alert.rule.source === "claude" ? "alerts.sourceClaude" : "alerts.sourceAll";
+  const sourceKey = alert.rule.source === "codex" ? "alerts.sourceCodex" : alert.rule.source === "claude" ? "alerts.sourceClaude" : alert.rule.source === "agy" ? "alerts.sourceAgy" : alert.rule.source === "codebuddy" ? "alerts.sourceCodebuddy" : "alerts.sourceAll";
   const message = translate(language, "alerts.notification", {
     source: translate(language, sourceKey),
     period: translate(language, periodKey),

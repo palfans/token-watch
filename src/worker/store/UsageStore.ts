@@ -31,12 +31,13 @@ import { randomUUID } from "node:crypto";
 
 import { MAX_READABLE_SCHEMA, PRUNED_SCHEMA_VERSION, SCHEMA_SQL, SCHEMA_VERSION } from "./schema.js";
 import { storageKey } from "./dedupKey.js";
-import type { ModelRate, Source } from "../../shared/types.js";
+import type { ModelRate, QuotaSnapshotRow, Source } from "../../shared/types.js";
 import type { FileCursor, FileContribution, StoreBatch } from "../../shared/storeTypes.js";
 import { totalTokens } from "../../shared/types.js";
 import { baseModelOf } from "../../shared/variant.js";
 import { localDay, localDayFromMs, parseLocalDay } from "../../shared/time.js";
 import { LEGACY_V6_PARSE_REVISION } from "../parsers/revision.js";
+import { QUOTA_SNAPSHOTS_META_KEY, readQuotaSnapshots } from "./queries.js";
 import { PricingEngine } from "../pricing.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -685,6 +686,7 @@ export class UsageStore {
     const db = this.getDb();
     db.run("BEGIN TRANSACTION");
     try {
+      this.recordQuotaSnapshots(batch.quotaSnapshots);
       // Upsert usage records
       for (const rec of batch.records) {
         const total = totalTokens(rec);
@@ -900,6 +902,7 @@ export class UsageStore {
 
     db.run("BEGIN TRANSACTION");
     try {
+      this.recordQuotaSnapshots(batch.quotaSnapshots);
       if (decision === "reingest") {
         const oldRows = db.exec(
           `SELECT day_local, source, session_id, variant_id, workspace
@@ -1183,6 +1186,35 @@ export class UsageStore {
   }
 
   /** Set a meta key to a string value. */
+  /**
+   * Keep the newest quota reading per source+model.
+   *
+   * Readings ride along with usage lines, so this is called on every commit and
+   * almost always rewrites the same handful of rows. Stored in meta rather than
+   * a table: there is one row per model, nothing aggregates over them, and a
+   * new table would mean a schema bump and a full rebuild to add.
+   */
+  private recordQuotaSnapshots(rows: readonly QuotaSnapshotRow[] | undefined): void {
+    if (!rows || rows.length === 0) { return; }
+
+    const merged: Record<string, QuotaSnapshotRow> = {};
+    for (const row of readQuotaSnapshots(this.getDb())) {
+      merged[`${row.source}:${row.model}`] = row;
+    }
+    let changed = false;
+    for (const row of rows) {
+      const key = `${row.source}:${row.model}`;
+      const seen = merged[key];
+      if (!seen || row.observedAtUtc >= seen.observedAtUtc) {
+        merged[key] = row;
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.setMeta(QUOTA_SNAPSHOTS_META_KEY, JSON.stringify(merged));
+    }
+  }
+
   setMeta(key: string, value: string): void {
     const db = this.getDb();
     db.run(
@@ -1227,7 +1259,7 @@ export class UsageStore {
     }
     for (const row of result[0].values) {
       const value = row[0];
-      if (value === "codex" || value === "claude") {
+      if (value === "codex" || value === "claude" || value === "agy" || value === "codebuddy") {
         sources.add(value);
       }
     }
@@ -1254,7 +1286,7 @@ export class UsageStore {
       const filePath = row[1];
       const fileId = row[2];
       if (
-        (source === "codex" || source === "claude") &&
+        (source === "codex" || source === "claude" || source === "agy" || source === "codebuddy") &&
         typeof filePath === "string" &&
         typeof fileId === "string"
       ) {

@@ -8,7 +8,7 @@
  * This module MUST NOT import `vscode`.
  */
 
-import { Source, Effort, PricingTable } from "./types";
+import { Source, Effort, PricingTable, QuotaSnapshotRow } from "./types";
 import {
   DailyAggregate,
   VariantMetrics,
@@ -82,6 +82,8 @@ export type AnalyticsResult =
       tools: ToolUsageRow[];
       toolCallsByDay: ToolCallsByDay[];
       hourlySeries: HourlyAggregate[];
+      /** Latest quota reading each source reported about itself. */
+      quotaSnapshots: QuotaSnapshotRow[];
     }
   | { view: "hourly"; hourlySeries: HourlyAggregate[] }
   | { view: "series"; series: DailyAggregate[] }
@@ -311,12 +313,22 @@ export interface UsagePlanInfo {
   label: string;    // display label, e.g. "Pro Lite", "Max 20×"
 }
 
+/**
+ * Why a quota panel has nothing to show, when the cause is not a failed request.
+ *
+ * `apiKey` — signed in with an API key, which has no subscription quota.
+ * `signedOut` — no Claude Code credentials on this machine.
+ * Both are states retrying cannot change, so the panel offers no retry button.
+ */
+export type UsageUnavailableReason = "apiKey" | "signedOut";
+
 export interface UsageCacheInfo {
   cachedAtUtc?: number;
   retryAtUtc?: number;
   retryPending?: boolean;
   refreshing?: boolean;
   unavailable?: boolean;
+  unavailableReason?: UsageUnavailableReason;
 }
 
 export type CostAlertPeriod = "day" | "week" | "month";

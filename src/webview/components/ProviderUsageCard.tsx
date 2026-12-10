@@ -83,6 +83,9 @@ export function ProviderUsageCard({
     && layout.primaryWindows.length === 0
     && layout.additionalLimitCount === 0,
   );
+  // A reason means no retry can help: the provider is signed in with an API
+  // key, or this machine has no Claude Code sign-in at all.
+  const unavailableReason = cacheInfo?.unavailableReason;
 
   if (unavailable) {
     return (
@@ -96,16 +99,22 @@ export function ProviderUsageCard({
         <div className="tw-flex tw-shrink-0 tw-items-center tw-gap-2">
           <div className="tw-flex tw-items-center tw-gap-1.5 tw-text-[9px] tw-text-[var(--vscode-descriptionForeground)]">
             <span className="tw-h-1.5 tw-w-1.5 tw-rounded-full tw-bg-[var(--vscode-descriptionForeground)]" />
-            {t("common.unavailable")}
+            {unavailableReason === "apiKey"
+              ? t("quota.noSubscriptionQuota")
+              : unavailableReason === "signedOut"
+                ? t("quota.notSignedIn")
+                : t("common.unavailable")}
           </div>
-          <button
-            type="button"
-            disabled={retryDisabled}
-            onClick={() => vscodeApi.postMessage({ type: "refreshUsage", provider })}
-            className="tw-rounded tw-border tw-border-control tw-px-2 tw-py-0.5 tw-text-[8px] tw-font-medium tw-text-[var(--vscode-textLink-foreground)] enabled:tw-cursor-pointer enabled:hover:tw-bg-hover disabled:tw-cursor-not-allowed disabled:tw-opacity-50"
-          >
-            {retryLabel}
-          </button>
+          {!unavailableReason && (
+            <button
+              type="button"
+              disabled={retryDisabled}
+              onClick={() => vscodeApi.postMessage({ type: "refreshUsage", provider })}
+              className="tw-rounded tw-border tw-border-control tw-px-2 tw-py-0.5 tw-text-[8px] tw-font-medium tw-text-[var(--vscode-textLink-foreground)] enabled:tw-cursor-pointer enabled:hover:tw-bg-hover disabled:tw-cursor-not-allowed disabled:tw-opacity-50"
+            >
+              {retryLabel}
+            </button>
+          )}
         </div>
       </section>
     );

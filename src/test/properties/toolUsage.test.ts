@@ -16,10 +16,21 @@ suite("Tool usage presentation", () => {
   test("summarizes calls by source without double-counting shared tool names", () => {
     assert.deepStrictEqual(summarizeToolUsage(rows), {
       totalCalls: 20,
-      codexCalls: 12,
-      claudeCalls: 8,
+      sourceCalls: [
+        { source: "codex", count: 12 },
+        { source: "claude", count: 8 },
+      ],
       uniqueTools: 2,
     });
+  });
+
+  test("counts Antigravity calls under their own source", () => {
+    const summary = summarizeToolUsage([
+      { toolName: "Bash", source: "agy", count: 4, sharePct: 100 },
+    ]);
+    assert.deepStrictEqual(summary.sourceCalls, [{ source: "agy", count: 4 }]);
+    assert.strictEqual(summary.totalCalls, 4);
+    assert.strictEqual(formatToolSourceSummary(summary), "Antigravity 4 calls");
   });
 
   test("omits sources with zero calls from the collapsed summary", () => {
