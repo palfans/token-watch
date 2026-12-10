@@ -34,10 +34,19 @@ const cumulativeTotalsArb: fc.Arbitrary<CumulativeTotals> = fc.record({
   reasoningTokens: tokenCount,
 });
 
+/**
+ * True for an id that cannot reach "known-model" through the gateway rule.
+ *
+ * A prefix is stripped only when the exact id is absent, so `x/known-model`
+ * would resolve to the known model; such names must not be used as
+ * "definitely unknown" samples.
+ */
+function isNotKnownAlias(model: string): boolean {
+  return !model.split("/").includes("known-model");
+}
+
 /** Model name that won't collide with "known-model". */
-const unknownModelName = fc.string({ minLength: 1, maxLength: 20 }).filter(
-  (s) => s !== "known-model",
-);
+const unknownModelName = fc.string({ minLength: 1, maxLength: 20 }).filter(isNotKnownAlias);
 
 suite("PricingEngine property tests", () => {
   // Expected USD totals use the providers' published per-MTok prices, checked
@@ -406,7 +415,10 @@ suite("PricingEngine property tests", () => {
 
     fc.assert(
       fc.property(
-        fc.uniqueArray(fc.string({ minLength: 1, maxLength: 20 }), { minLength: 1, maxLength: 10 }),
+        fc.uniqueArray(
+          fc.string({ minLength: 1, maxLength: 20 }).filter(isNotKnownAlias),
+          { minLength: 1, maxLength: 10 },
+        ),
         (models: string[]) => {
           const seen = new Set(models);
           // Add the known model to the set so we have a mix
@@ -463,6 +475,91 @@ suite("PricingEngine property tests", () => {
       ),
       { numRuns: 100 },
     );
+  });
+});
+
+
+suite("Gateway-prefixed model ids", () => {
+  const tokens = {
+    inputTokens: 10_000,
+    outputTokens: 2_000,
+    cacheReadTokens: 50_000,
+    cacheCreationTokens: 0,
+    reasoningTokens: 0,
+  };
+
+  test("a prefixed id prices at its base model instead of the fallback", () => {
+    const engine = new PricingEngine(DEFAULT_PRICING);
+    const plain = engine.costOfTokens("gpt-6-luna", tokens);
+    const prefixed = engine.costOfTokens("bss/gpt-6-luna", tokens);
+
+    assert.strictEqual(prefixed.unknown, false);
+    assert.strictEqual(prefixed.effectiveModel, "gpt-6-luna");
+    assertAlmostEqual(prefixed.usd, plain.usd);
+    // The old fallback price was about fifteen times this.
+    assertAlmostEqual(prefixed.usd, 0.0025);
+  });
+
+  test("every leading segment is stripped, not just the first", () => {
+    const engine = new PricingEngine(DEFAULT_PRICING);
+    const result = engine.costOfTokens("openrouter/anthropic/claude-sonnet-5", tokens);
+
+    assert.strictEqual(result.unknown, false);
+    assert.strictEqual(result.effectiveModel, "claude-sonnet-5");
+    // 10 * 0.002 + 50 * 0.0002 + 2 * 0.01
+    assertAlmostEqual(result.usd, 0.05);
+  });
+
+  test("an exact entry for the prefixed id still wins", () => {
+    const engine = new PricingEngine({
+      ...DEFAULT_PRICING,
+      "bss/gpt-6-luna": { inputPer1K: 0.5, outputPer1K: 1, cachedInputPer1K: 0.1 },
+    });
+    const result = engine.costOfTokens("bss/gpt-6-luna", tokens);
+
+    assert.strictEqual(result.unknown, false);
+    assert.strictEqual(result.effectiveModel, "bss/gpt-6-luna");
+    // 10 * 0.5 + 50 * 0.1 + 2 * 1
+    assertAlmostEqual(result.usd, 12);
+  });
+
+  test("an unpriced base model still falls back", () => {
+    const engine = new PricingEngine(DEFAULT_PRICING);
+    const result = engine.costOfTokens("ld-hiyo/deepseek-v4.1-flash-1017", tokens);
+
+    assert.strictEqual(result.unknown, true);
+    assert.strictEqual(result.effectiveModel, "ld-hiyo/deepseek-v4.1-flash-1017");
+  });
+
+  test("long-context rates apply through the prefix", () => {
+    const engine = new PricingEngine(DEFAULT_PRICING);
+    const result = engine.costOfTokens(
+      "bss/gpt-6-cyber",
+      {
+        inputTokens: 300_000,
+        outputTokens: 2_000,
+        cacheReadTokens: 50_000,
+        cacheCreationTokens: 4_000,
+        reasoningTokens: 0,
+      },
+      { contextUsedTokens: 354_000 },
+    );
+
+    assert.strictEqual(result.longContextApplied, true);
+    assert.strictEqual(result.effectiveModel, "gpt-6-cyber-long-context");
+    assertAlmostEqual(result.usd, 12.7);
+  });
+
+  test("a prefixed id that resolves to a priced base is not reported as unmapped", () => {
+    const engine = new PricingEngine(DEFAULT_PRICING);
+    const unmapped = engine.unmappedModels(new Set([
+      "bss/gpt-6-luna",
+      "bss/not-a-model",
+      "copilot/claude-sonnet-5.5",
+      "",
+    ]));
+
+    assert.deepStrictEqual(unmapped, ["bss/not-a-model", ""]);
   });
 });
 

@@ -102,6 +102,30 @@ export const DEFAULT_PRICING: PricingTable = {
   "o4-mini": { inputPer1K: 0.0011, cachedInputPer1K: 0.000275, outputPer1K: 0.0044 },
   "codex-mini-latest": { inputPer1K: 0.0015, cachedInputPer1K: 0.000375, outputPer1K: 0.006 },
   "codex-auto-review": { inputPer1K: 0.0025, cachedInputPer1K: 0.00025, outputPer1K: 0.015 },
+  // Gemini (Antigravity through a GCP project or an API key bills per token;
+  // these are the published Gemini API rates, verified 2026-12-10 against
+  // https://ai.google.dev/gemini-api/docs/pricing via LiteLLM's cost map).
+  // Thinking tokens bill at the output rate, and the reasoning bucket is part
+  // of the output bucket here, so the rates line up as published.
+  "gemini-3.8-flash": { inputPer1K: 0.00075, cachedInputPer1K: 0.000075, outputPer1K: 0.00375 },
+  "gemini-4-neon": { inputPer1K: 0.003, cachedInputPer1K: 0.00015, outputPer1K: 0.015 },
+  "gemini-4-carbon": { inputPer1K: 0.004, cachedInputPer1K: 0.0002, outputPer1K: 0.02 },
+  "gemini-4-argon": { inputPer1K: 0.004, cachedInputPer1K: 0.0002, outputPer1K: 0.02 },
+  "gemini-4-hydrogen": { inputPer1K: 0.0015, cachedInputPer1K: 0.000075, outputPer1K: 0.0075 },
+  "gemini-4-live": { inputPer1K: 0.00075, outputPer1K: 0.0045 },
+  // CodeBuddy (Tencent CodeBuddy serves Tencent-hosted models, so these are
+  // Tencent Cloud's published rates as carried by LiteLLM, checked 2026-12-10:
+  // https://www.tencentcloud.com/document/product/1300/78937
+  // hy4 is on a 50% promotion through 2026-12-31; its list rate is
+  // 0.834 in / 2.501 out per 1M. The -free variants report credit 0 in the
+  // log itself, so their price is zero rather than the list rate.
+  "deepseek-v4.1-flash": { inputPer1K: 0.0003, cachedInputPer1K: 0.000006, outputPer1K: 0.0012 },
+  "hy3": { inputPer1K: 0.000132, cachedInputPer1K: 0.000033, outputPer1K: 0.000528 },
+  "hy4": { inputPer1K: 0.000417, cachedInputPer1K: 0.000021, outputPer1K: 0.0012505 },
+  "hy4-flash": { inputPer1K: 0.00007, cachedInputPer1K: 0.000003, outputPer1K: 0.000281 },
+  "glm-5.3-flash": { inputPer1K: 0.00015, cachedInputPer1K: 0.00003, outputPer1K: 0.0005 },
+  "hy4-free": { inputPer1K: 0, outputPer1K: 0 },
+  "hy4-flash-free": { inputPer1K: 0, outputPer1K: 0 },
   // Claude (5-minute cache writes; Claude 5 rates verified 2026-11-18)
   // Opus 5.5 and Sonnet 5.5 read cache at 0.05x input instead of the usual 0.1x.
   // https://platform.claude.com/docs/en/about-claude/pricing

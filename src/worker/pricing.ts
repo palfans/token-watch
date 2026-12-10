@@ -7,6 +7,11 @@
  * If a model has no entry in the table, cost is 0 and `unknown` is flagged.
  * Missing individual rates within a ModelRate are treated as 0 for that bucket.
  *
+ * A model id may carry a gateway prefix — `bss/gpt-6-luna`, `copilot/claude-sonnet-5.5`
+ * — where the leading segments name the proxy that served the request, not a
+ * different model. Those resolve to the base id (see `resolveRate`) instead of
+ * dropping to the fallback rate.
+ *
  * This module MUST NOT import `vscode`.
  */
 
@@ -67,12 +72,14 @@ export class PricingEngine {
   }
 
   /**
-   * Return models from `seen` that have no entry in the pricing table (Req 15.2).
+   * Return models from `seen` that cannot be priced from the table (Req 15.2).
+   *
+   * A gateway-prefixed id whose base model has a rate is mapped, not unmapped.
    */
   unmappedModels(seen: Set<string>): string[] {
     const result: string[] = [];
     for (const model of seen) {
-      if (!Object.hasOwn(this.table, model)) {
+      if (!this.resolveRate(model)) {
         result.push(model);
       }
     }
@@ -95,21 +102,44 @@ export class PricingEngine {
       };
     }
 
-    const effectiveModel = longContextModelId(model);
-    const hasRate = Object.hasOwn(this.table, effectiveModel);
+    const resolved = this.resolveRate(longContextModelId(model));
     return {
       thresholdTokens: LONG_CONTEXT_THRESHOLD_TOKENS,
       requested: true,
-      applied: hasRate,
-      missingRate: !hasRate,
-      effectiveModel: hasRate ? effectiveModel : model,
+      applied: resolved !== undefined,
+      missingRate: resolved === undefined,
+      effectiveModel: resolved ? resolved.id : model,
     };
+  }
+
+  /**
+   * Rate for a model id, letting a gateway prefix fall through to the base id.
+   *
+   * The stored id is left as it was logged — the prefix says which gateway
+   * served the request, which is worth keeping — but it must not decide the
+   * price. An exact entry wins, so a gateway can still be priced deliberately;
+   * otherwise one leading segment at a time is dropped until something
+   * matches. Without this, `bss/gpt-6-luna` billed as GPT-5: about ten times
+   * what the model actually cost.
+   */
+  private resolveRate(model: string): { id: string; rate: ModelRate } | undefined {
+    let id = model;
+    for (;;) {
+      if (Object.hasOwn(this.table, id)) {
+        return { id, rate: this.table[id] };
+      }
+      const slash = id.indexOf("/");
+      if (slash === -1) {
+        return undefined;
+      }
+      id = id.slice(slash + 1);
+    }
   }
 
   private compute(model: string, t: CumulativeTotals | PricedTokens, context?: PricingContext): CostBreakdown {
     const longContext = this.longContextStatus(model, context?.contextUsedTokens);
-    const effectiveModel = longContext.effectiveModel;
-    let rate: ModelRate | undefined = Object.hasOwn(this.table, effectiveModel) ? this.table[effectiveModel] : undefined;
+    const resolved = this.resolveRate(longContext.effectiveModel);
+    let rate: ModelRate | undefined = resolved?.rate;
     let unknown = false;
 
     if (!rate) {
@@ -133,7 +163,7 @@ export class PricingEngine {
     return {
       usd,
       unknown,
-      effectiveModel,
+      effectiveModel: resolved?.id ?? model,
       longContextApplied: longContext.applied,
       longContextMissingRate: longContext.missingRate,
     };

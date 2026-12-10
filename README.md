@@ -1,8 +1,8 @@
 # Token Watch
 
 A VS Code extension that tracks your AI coding token usage and cost across
-Codex and Claude Code sessions, surfaced in a sidebar dashboard and the status
-bar.
+Codex, Claude Code, Antigravity, and CodeBuddy sessions, surfaced in a sidebar
+dashboard and the status bar.
 
 It reads the JSONL session logs those tools already write to disk, aggregates
 them locally into an embedded SQLite store (sql.js), and shows usage, cost, and
@@ -15,7 +15,9 @@ Ingestion is entirely local. The subscription-quota panels are not: while the
 sidebar is open or the status bar is enabled (both on by default), Token Watch
 reads your existing Codex and Claude Code sign-in from disk and makes
 authenticated requests to those providers' usage endpoints to show how much
-quota you have left.
+quota you have left. The CodeBuddy quota card is the exception: CodeBuddy
+records its own remaining allowance in the session logs Token Watch already
+reads, so that card is filled in locally and calls nothing.
 
 If the stored access token has expired, it performs the same OAuth refresh the
 CLIs do and **writes the rotated tokens back** to `~/.codex/auth.json` or
@@ -48,6 +50,8 @@ lock so two windows cannot spend the same refresh grant.
   and comparisons with the previous period, filterable by source.
 - Live Codex and Claude Code subscription quota cards, including account plan,
   5-hour and weekly windows, reset times, and model- or feature-specific limits.
+- A CodeBuddy quota card built from the allowance figures CodeBuddy writes into
+  its own session logs, so it needs no account sign-in and no network call.
 - Codex and Claude Code usage limit resets: see the remaining count and expiry,
   get warned before one expires, and activate one from the expanded card after
   an explicit confirmation. Usage is fetched again without cache after
@@ -64,7 +68,9 @@ lock so two windows cannot spend the same refresh grant.
   needs Node.js on `PATH`.
 - Local pricing engine with bundled model and long-context rates. Add or override
   model prices from the panel or settings; unknown models use the bundled
-  fallback rate and remain clearly flagged.
+  fallback rate and remain clearly flagged. Gemini rates refresh themselves once
+  a day from LiteLLM's published cost map, so Antigravity models that shipped
+  after this build are still priced.
 - English, Vietnamese, and Japanese UI, selectable from the panel.
 - Incremental ingestion: a background worker thread watches the log directories
   and only parses new bytes, with a full "Rescan Logs" command for a rebuild.
@@ -83,14 +89,19 @@ lock so two windows cannot spend the same refresh grant.
 - `Token Watch: Show Diagnostics` (`token-watch.showDiagnostics`) — open a
   Markdown report covering ingestion, pricing, reconciliation, retention, and
   database checks.
+- `Token Watch: Refresh Gemini Pricing` (`token-watch.refreshPricing`) — fetch
+  Gemini rates now instead of waiting for the daily refresh.
 
 ## Configuration
 
 All settings live under the `tokenWatch.*` namespace (see the Settings UI):
 
-- `sources.codex.enabled` / `sources.claude.enabled` and `*.path` overrides.
+- `sources.codex.enabled` / `sources.claude.enabled` / `sources.agy.enabled` /
+  `sources.codebuddy.enabled` and `*.path` overrides.
 - `pricing.overrides` — per-model USD rate additions and overrides merged over
   bundled defaults.
+- `pricing.autoUpdate.enabled` / `pricing.autoUpdate.intervalHours` — periodic
+  Gemini price refresh (on by default, every 24 hours).
 - `currency.secondary` / `currency.secondaryRate` — optional secondary display currency.
 - `ingestion.watchDebounceMs`, `ingestion.maxLineBytes`, `ingestion.backfillMonths`
   (`0` = unlimited backfill).
@@ -110,13 +121,23 @@ Custom pricing can be edited from the `$` button in the panel or directly in
 `pricing.config.jsonc` inside the extension's global storage directory (JSONC
 with comments). File entries win over settings entries with the same model id.
 Only real model ids are accepted — `$`-prefixed keys, including `$fallback`, are
-ignored, and the bundled fallback rate is always used for unpriced models.
+ignored, and the bundled fallback rate is always used for unpriced models. A
+logged id that carries a gateway prefix (`bss/gpt-6-luna`,
+`copilot/claude-sonnet-5.5`) is priced as the model after the prefix, since the
+prefix names the proxy that served the request; an exact entry for the prefixed
+id still wins.
 Rates must be finite and non-negative; anything else is dropped with a warning
 rather than producing a negative or NaN cost. The file lives in global storage,
 not the workspace, because the usage database is shared by every VS Code window
 — workspace-scoped prices would make the same tokens cost different amounts
 depending on which window ingested them. A file left in a workspace root is
 copied across once.
+
+The automatic Gemini refresh writes `pricing.remote.json` next to that file.
+It ranks below both settings and the hand-edited file, so a rate you entered
+always wins, and a failed fetch leaves the previous copy in place. Only Gemini
+entries from the feed are used: the bundled OpenAI and Claude rates carry
+long-context and cache-write detail the feed does not express.
 
 ## Architecture
 
@@ -128,7 +149,7 @@ token-watch/
 │   ├── host/                   # IngestionCoordinator, FileWatcher, StatusBarController,
 │   │                           #   UsageStatusService, config, sidebar HTML
 │   ├── worker/                 # Worker thread: discovery, parsers, normalizer, pricing, store
-│   │   ├── parsers/            # Codex + Claude JSONL streaming parsers
+│   │   ├── parsers/            # Codex + Claude + Antigravity + CodeBuddy streaming parsers
 │   │   └── store/              # sql.js UsageStore, schema, queries
 │   ├── shared/                 # Types + protocols shared across host/worker/webview
 │   └── webview/                # React dashboard (zustand store, components)

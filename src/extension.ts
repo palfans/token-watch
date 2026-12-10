@@ -9,6 +9,7 @@ import { StatusBarController } from "./host/StatusBarController";
 import { CostAlertController } from "./host/CostAlertController";
 import { LimitResetReminder } from "./host/LimitResetReminder";
 import { LanguageController } from "./host/LanguageController";
+import { PricingUpdater } from "./host/PricingUpdater";
 import { UsageStatusService } from "./host/UsageStatusService";
 import {
   codexGuardMessage,
@@ -55,6 +56,25 @@ export async function activate(context: vscode.ExtensionContext) {
       'Run "Token Watch: Rescan Logs" to try again.',
     );
   }
+
+  // Rebuild the merged pricing table from settings plus both stored files and
+  // hand it to the worker, which reprices every stored record.
+  const applyPricing = async (): Promise<void> => {
+    const latest = getConfig();
+    const merged = effectivePricingOverrides(latest.pricing.overrides, globalStoragePath);
+    config = { ...config, pricing: { ...latest.pricing, overrides: merged } };
+    await coordinator?.updatePricing(merged);
+  };
+
+  // Keeps Gemini rates current, since Antigravity ships models faster than the
+  // bundled table can follow them.
+  const pricingUpdater = new PricingUpdater(
+    globalStoragePath,
+    () => getConfig().pricing.autoUpdate,
+    applyPricing,
+  );
+  pricingUpdater.start();
+  context.subscriptions.push(pricingUpdater);
 
   // Cost alerts run in the extension host so notifications still work while the sidebar is closed.
   const language = new LanguageController(context.globalState);
@@ -183,6 +203,17 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("token-watch.rescan", () => {
       coordinator?.rescan();
     }),
+    vscode.commands.registerCommand("token-watch.refreshPricing", async () => {
+      try {
+        const table = await pricingUpdater.refresh();
+        void vscode.window.showInformationMessage(
+          `Token Watch: rates updated for ${Object.keys(table).length} Gemini models.`,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unknown error";
+        void vscode.window.showErrorMessage(`Token Watch: pricing update failed. ${message}`);
+      }
+    }),
     vscode.commands.registerCommand("token-watch.installCodexGuard", installGuard),
     vscode.commands.registerCommand("token-watch.uninstallCodexGuard", uninstallGuard),
     vscode.commands.registerCommand("token-watch:resetdb", resetDatabase),
@@ -261,9 +292,12 @@ export async function activate(context: vscode.ExtensionContext) {
         provider.pushAnalytics(newConfig.analytics);
       }
       if (e.affectsConfiguration("tokenWatch.pricing")) {
-        void coordinator?.updatePricing(newConfig.pricing.overrides).catch((error) => {
+        void applyPricing().catch((error) => {
           console.error("[TokenWatch] pricing update failed:", error);
         });
+      }
+      if (e.affectsConfiguration("tokenWatch.pricing.autoUpdate")) {
+        pricingUpdater.start();
       }
 
       // Source toggles/paths and ingestion limits used to need a reload: the
@@ -317,6 +351,12 @@ export function watchRootsFor(cfg: TokenWatchConfig): string[] {
   }
   if (cfg.sources.claude.enabled) {
     roots.push(cfg.sources.claude.path || path.join(home, ".claude", "projects"));
+  }
+  if (cfg.sources.agy.enabled) {
+    roots.push(cfg.sources.agy.path || path.join(home, ".gemini", "antigravity-cli", "brain"));
+  }
+  if (cfg.sources.codebuddy.enabled) {
+    roots.push(cfg.sources.codebuddy.path || path.join(home, ".codebuddy", "projects"));
   }
   return roots;
 }
