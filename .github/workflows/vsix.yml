@@ -8,9 +8,6 @@ on:
   push:
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 concurrency:
   group: vsix-${{ github.ref }}
   cancel-in-progress: true
@@ -19,6 +16,8 @@ jobs:
   build:
     name: Verify and package
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,3 +37,37 @@ jobs:
           name: token-watch-vsix-${{ github.sha }}
           path: token-watch.vsix
           if-no-files-found: error
+
+  # Pushes to main also publish the build as a release.
+  #
+  # Artifacts are fine for a one-off download, but they expire and they are
+  # hidden behind the Actions tab. A release is where an installable build
+  # belongs, so the same file goes to both: the artifact for a quick grab, the
+  # release for anything that outlives the run.
+  release:
+    name: Publish build
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: token-watch-vsix-${{ github.sha }}
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: build-${{ github.sha }}
+        run: |
+          # A re-run of the same commit finds its release already there; replace
+          # the asset instead of failing the job.
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" token-watch.vsix --clobber
+          else
+            gh release create "$TAG" token-watch.vsix \
+              --target "${{ github.sha }}" \
+              --title "Build ${{ github.run_number }}" \
+              --notes "Automated build of ${{ github.sha }}. The manifest version stays 0.2.15 until it is bumped, so install with --force if an older build of that version is already installed." \
+              --prerelease
+          fi
