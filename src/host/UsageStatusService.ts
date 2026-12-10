@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { usageRetryBounds } from "../shared/usageRetry";
 import { CodexConnection, DEFAULT_CODEX_AUTH_FILE, isCodexUsageRateLimitError, readCodexAuthMode } from "../provider/codex";
-import { ClaudeConnection, isClaudeUsageRateLimitError } from "../provider/claude";
+import { ClaudeConnection, claudeCredentialsMissing, isClaudeUsageRateLimitError } from "../provider/claude";
 import { mapCodexUsageToRateLimitInfo, type CodexUsageResponse } from "../shared/codexUsage";
 import { mapClaudeUsageToRateLimitInfo, type ClaudeUsageResponse } from "../shared/claudeUsage";
 import { codexLimitResetsFetcher, withLimitResetDetails } from "./limitResets";
@@ -16,6 +16,7 @@ import type {
   UsageCacheInfo,
   UsagePlanInfo,
   UsageProvider,
+  UsageUnavailableReason,
 } from "../shared/protocol";
 
 /**
@@ -140,6 +141,13 @@ export class UsageStatusService implements vscode.Disposable {
   private readonly accounts: UsageAccountLookups;
   private readonly activeConsumers = new Set<string>();
   private state: UsageStatusState = { codexUnavailable: false, claudeUnavailable: false };
+  /**
+   * Why there is nothing to show, when the cause is fixed rather than a failed
+   * request. Kept beside the state rather than inside it: the panel is the only
+   * reader, and it reaches these through `codexUsageCache`/`claudeUsageCache`.
+   */
+  private codexUnavailableReason?: UsageUnavailableReason;
+  private claudeUnavailableReason?: UsageUnavailableReason;
   private disposed = false;
   private readonly runtime: Record<UsageProvider, ProviderRuntime>;
 
@@ -191,6 +199,26 @@ export class UsageStatusService implements vscode.Disposable {
   }
 
   /**
+   * The cache block the panel renders.
+   *
+   * Carries the reason when the provider has nothing to report for a reason
+   * retrying cannot change, so the panel can say what it is instead of showing
+   * a button that would do nothing.
+   */
+  private cacheWith(provider: UsageProvider, refreshing: boolean): UsageCacheInfo {
+    const limit = provider === "codex" ? this.state.codexRateLimit : this.state.claudeRateLimit;
+    const reason = provider === "codex"
+      ? this.codexUnavailableReason
+      : this.claudeUnavailableReason;
+    return {
+      ...this.cacheInfo(provider),
+      refreshing,
+      unavailable: !limit,
+      ...(reason ? { unavailableReason: reason } : {}),
+    };
+  }
+
+  /**
    * Register whether a consumer is currently showing usage. Refreshing runs
    * only while at least one is; a hidden sidebar and a disabled status bar mean
    * no background network calls at all.
@@ -238,8 +266,8 @@ export class UsageStatusService implements vscode.Disposable {
     }
 
     this.patch(provider === "codex"
-      ? { codexUsageCache: { ...this.cacheInfo("codex"), refreshing: true, unavailable: !this.state.codexRateLimit } }
-      : { claudeUsageCache: { ...this.cacheInfo("claude"), refreshing: true, unavailable: !this.state.claudeRateLimit } });
+      ? { codexUsageCache: this.cacheWith(provider, true) }
+      : { claudeUsageCache: this.cacheWith(provider, true) });
 
     const epoch = runtime.claimEpoch;
     const work = (provider === "codex"
@@ -249,8 +277,8 @@ export class UsageStatusService implements vscode.Disposable {
       runtime.lastRefreshAt = Date.now();
       runtime.inFlight = undefined;
       this.patch(provider === "codex"
-        ? { codexUsageCache: { ...this.cacheInfo("codex"), refreshing: false, unavailable: !this.state.codexRateLimit } }
-        : { claudeUsageCache: { ...this.cacheInfo("claude"), refreshing: false, unavailable: !this.state.claudeRateLimit } });
+        ? { codexUsageCache: this.cacheWith(provider, false) }
+        : { claudeUsageCache: this.cacheWith(provider, false) });
       this.scheduleNext(provider);
     });
 
@@ -326,12 +354,15 @@ export class UsageStatusService implements vscode.Disposable {
     try {
       const authMode = await this.accounts.codexAuthMode();
       if (authMode && authMode !== "chatgpt") {
-        // API-key auth has no subscription quota to report.
+        // API-key auth has no subscription quota to report. Retrying cannot
+        // change that, so the panel is told why instead of being offered one.
+        this.codexUnavailableReason = "apiKey";
         this.patch({ codexRateLimit: undefined, codexPlan: undefined, codexUnavailable: true });
         return;
       }
 
       const usage = await this.codexConnection.usageInfo<CodexUsageResponse>({ force: options.bypassCache });
+      this.codexUnavailableReason = undefined;
       if (this.disposed) { return; }
       const rateLimit = mapCodexUsageToRateLimitInfo(usage);
       if (rateLimit) {
@@ -359,6 +390,9 @@ export class UsageStatusService implements vscode.Disposable {
       if (!isCodexUsageRateLimitError(error)) {
         console.warn("[TokenWatch] Codex usage refresh failed:", error);
       }
+      // A request that failed for some other reason is ordinary unavailability:
+      // the retry button is worth keeping.
+      this.codexUnavailableReason = undefined;
       const plan = await this.accounts.codexPlan(undefined, this.state.codexPlan);
       this.patch({ codexPlan: plan, codexUnavailable: !this.state.codexRateLimit });
     }
@@ -368,6 +402,7 @@ export class UsageStatusService implements vscode.Disposable {
     try {
       const plan = await this.accounts.claudePlan(this.state.claudePlan);
       const usage = await this.claudeConnection.usageInfo<ClaudeUsageResponse>({ force: options.bypassCache });
+      this.claudeUnavailableReason = undefined;
       if (this.disposed) { return; }
       const rateLimit = mapClaudeUsageToRateLimitInfo(usage);
       if (rateLimit && epoch !== this.runtime.claude.claimEpoch) {
@@ -386,6 +421,9 @@ export class UsageStatusService implements vscode.Disposable {
       if (!isClaudeUsageRateLimitError(error)) {
         console.warn("[TokenWatch] Claude usage refresh failed:", error);
       }
+      // No credentials at all means the card can never fill in; anything else
+      // (a timeout, a refused request) is worth retrying.
+      this.claudeUnavailableReason = claudeCredentialsMissing() ? "signedOut" : undefined;
       this.patch({ claudeUnavailable: !this.state.claudeRateLimit });
     }
   }

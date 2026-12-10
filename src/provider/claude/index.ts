@@ -1,5 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -500,6 +501,26 @@ export async function readClaudeAuthSnapshot(options: ClaudeConnectionOptions = 
     throw new Error(`Failed to read Claude credentials ${resolvedFile}: ${error instanceof Error ? error.message : String(error)}`);
   }
   return authSnapshot(parseCredentials(raw, resolvedFile), "file", resolvedFile, identity);
+}
+
+/**
+ * True when this machine has no Claude Code sign-in to read.
+ *
+ * Linux and Windows keep it in the credentials file; on macOS the Keychain may
+ * hold it, so a missing file there proves nothing. `options` exists for tests.
+ */
+export function claudeCredentialsMissing(
+  options: { credentialsFile?: string; platform?: NodeJS.Platform } = {},
+): boolean {
+  const platform = options.platform ?? process.platform;
+  if (platform === "darwin" && !options.credentialsFile) {
+    return false;
+  }
+  try {
+    return !existsSync(resolveClaudeCredentialsPath(options.credentialsFile));
+  } catch {
+    return false;
+  }
 }
 
 export function resolveClaudeCredentialsPath(credentialsFile = DEFAULT_CLAUDE_CREDENTIALS_FILE): string {
