@@ -97,7 +97,9 @@ jobs:
         run: node scripts/check-vsix.mjs token-watch.vsix
       - uses: actions/upload-artifact@v4
         with:
-          name: token-watch-vsix
+          # The commit is what tells two downloaded builds apart; the version in
+          # the manifest does not change between pushes.
+          name: token-watch-vsix-${{ github.sha }}
           path: token-watch.vsix
 
   audit:

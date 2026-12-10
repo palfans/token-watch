@@ -1,0 +1,40 @@
+name: VSIX
+
+# Every push produces an installable build once the fast gate passes.
+# ci.yml still runs its full matrix (three OSes, timezones, Extension Host) and
+# packages its own VSIX from main; this one is the quick build you can install
+# from a feature branch without waiting for that matrix.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vsix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Verify and package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      # Type checking and linting are part of `package:vsix`; the pure and
+      # property suites are not, and they are what catches a parser or pricing
+      # mistake before it ships inside the VSIX.
+      - run: npm run test:unit
+      - run: npm run package:vsix
+      - uses: actions/upload-artifact@v4
+        with:
+          # The commit in the name is what tells two downloaded builds apart;
+          # the version in the manifest does not change between pushes.
+          name: token-watch-vsix-${{ github.sha }}
+          path: token-watch.vsix
+          if-no-files-found: error
