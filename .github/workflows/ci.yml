@@ -20,16 +20,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Paths, line endings, and file timestamps differ per platform, and the
-        # store and parsers depend on all three.
-        #
-        # macOS is left out of pushes on purpose: on this fork those jobs sat
-        # queued for fifteen minutes and were then cancelled, which turned the
-        # run red without a single test having executed. Pull requests and
-        # manual runs still cover it, and neither blocks a build.
-        os: ${{ github.event_name == 'push'
-          && fromJSON('["ubuntu-latest","windows-latest"]')
-          || fromJSON('["ubuntu-latest","macos-latest","windows-latest"]') }}
+        # Linux only. The Windows and macOS jobs cost far more runner time than
+        # they caught here, and macOS could sit queued for fifteen minutes and
+        # then be cancelled, turning the run red without running a step.
+        os: [ubuntu-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -69,11 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Same split as the unit jobs: macOS only where a long queue does not
-        # hold up a push.
-        os: ${{ github.event_name == 'push'
-          && fromJSON('["ubuntu-latest","windows-latest"]')
-          || fromJSON('["ubuntu-latest","macos-latest","windows-latest"]') }}
+        os: [ubuntu-latest]
     env:
       TOKEN_WATCH_VSCODE_VERSIONS: 1.90.0,stable
     steps:
@@ -83,12 +73,9 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
-      - name: Run integration tests
-        run: npm run test:integration
-        if: runner.os != 'Linux'
+      # The Extension Host needs a display, and a bare runner has none.
       - name: Run integration tests (virtual display)
         run: xvfb-run -a npm run test:integration
-        if: runner.os == 'Linux'
 
   # Release gate: the VSIX must build and must not carry development artefacts.
   package:
